@@ -69,6 +69,60 @@ work."
   :hook (image-mode . gco-image-mode-setup)
   :bind (:map image-mode-map ("<down-mouse-1>" . gco-image-drag-pan)))
 
+  ;;; Proced: show executables by name, so their arguments fit on screen.
+(defvar gco-proced-full-paths nil
+  "Non-nil shows each process's executable with its full path.")
+
+(defvar proced-enable-color-flag)
+(declare-function proced-format-args "proced")
+(declare-function proced-update "proced")
+
+(defun gco-proced-executable-end (args)
+  "Return where the executable in ARGS ends.
+An executable path can contain spaces, as macOS app bundles' do, so take
+the shortest leading part that names a file, or else the first word."
+  (let ((start 0) end)
+    (while (and (not end) (string-prefix-p "/" args)
+                (setq start (string-search " " args (1+ start))))
+      (when (file-regular-p (substring args 0 start))
+        (setq end start)))
+    (or end
+        (and (file-regular-p args) (length args))
+        (string-search " " args)
+        (length args))))
+
+(defun gco-proced-format-args (args)
+  "Format ARGS with the executable shortened to its file name.
+Home directory paths in the arguments show as \"~\".  With
+`gco-proced-full-paths' non-nil, use `proced-format-args' instead."
+  (if gco-proced-full-paths
+      (proced-format-args args)
+    (let* ((end (gco-proced-executable-end args))
+           (exe (file-name-nondirectory (substring args 0 end)))
+           (rest (string-replace (expand-file-name "~/") "~/"
+                                 (substring args end))))
+      (string-replace
+       "\n" "^J"
+       (concat (if proced-enable-color-flag
+                   (propertize exe 'font-lock-face 'proced-executable)
+                 exe)
+               rest)))))
+
+(defun gco-proced-toggle-full-paths ()
+  "Toggle between executables' names and their full paths."
+  (interactive)
+  (setq gco-proced-full-paths (not gco-proced-full-paths))
+  (proced-update t)
+  (message "Showing %s" (if gco-proced-full-paths "full paths" "names")))
+
+(use-package proced
+  :ensure nil
+  :bind (:map proced-mode-map ("e" . gco-proced-toggle-full-paths))
+  :config
+  (setopt proced-enable-color-flag t)
+  (setf (nth 1 (alist-get 'args proced-grammar-alist))
+        #'gco-proced-format-args))
+
 (use-package ztree)                     ; file tree browser
 
 ;; White space cleanup, without obtrusive white space removal.
