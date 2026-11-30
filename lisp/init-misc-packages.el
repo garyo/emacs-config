@@ -19,6 +19,13 @@
   )
 
   ;;; Images: wheel scrolling and drag to pan a zoomed image.
+(declare-function image-display-size "image-mode")
+(declare-function image-get-display-property "image-mode")
+(declare-function image-scroll-down "image-mode")
+(declare-function image-scroll-up "image-mode")
+(declare-function image-set-window-hscroll "image-mode")
+(declare-function image-set-window-vscroll "image-mode")
+
 (defun gco-image-keep-point-on-image ()
   "Move point back onto the image if something moved it off.
 The image commands on `i' act on the image at point, and fail with
@@ -37,30 +44,25 @@ work."
               mwheel-scroll-down-function #'image-scroll-down)
   (add-hook 'post-command-hook #'gco-image-keep-point-on-image nil t))
 
-(declare-function image-display-size "image-mode")
-(declare-function image-get-display-property "image-mode")
-(declare-function image-set-window-hscroll "image-mode")
-(declare-function image-set-window-vscroll "image-mode")
-
 (defun gco-image-drag-pan (event)
-  "Pan the image under mouse EVENT by dragging it."
+  "Select the window under mouse EVENT and pan its image by dragging."
   (interactive "e")
-  (with-selected-window (posn-window (event-start event))
-    (let* ((origin (cdr (mouse-pixel-position)))
-           (vscroll (window-vscroll nil t))
-           (hscroll (window-hscroll))
-           (column (frame-char-width))
-           (size (image-display-size (image-get-display-property) t))
-           (max-vscroll (max 0 (- (ceiling (cdr size)) (window-body-height nil t))))
-           (max-hscroll (max 0 (ceiling (- (car size) (window-body-width nil t)) column))))
-      (track-mouse
-        (while (mouse-movement-p (read-event))
-          (pcase-let ((`(,x . ,y) (cdr (mouse-pixel-position))))
-            (when (and x y)
-              (image-set-window-vscroll
-               (min max-vscroll (max 0 (- vscroll (- y (cdr origin))))))
-              (image-set-window-hscroll
-               (min max-hscroll (max 0 (- hscroll (/ (- x (car origin)) column))))))))))))
+  (select-window (posn-window (event-start event)))
+  (let* ((origin (cdr (mouse-pixel-position)))
+         (vscroll (window-vscroll nil t))
+         (hscroll (window-hscroll))
+         (column (frame-char-width))
+         (size (image-display-size (image-get-display-property) t))
+         (max-vscroll (max 0 (- (ceiling (cdr size)) (window-body-height nil t))))
+         (max-hscroll (max 0 (ceiling (- (car size) (window-body-width nil t)) column))))
+    (track-mouse
+      (while (mouse-movement-p (read-event))
+        (pcase-let ((`(,x . ,y) (cdr (mouse-pixel-position))))
+          (when (and x y)
+            (image-set-window-vscroll
+             (min max-vscroll (max 0 (- vscroll (- y (cdr origin))))))
+            (image-set-window-hscroll
+             (min max-hscroll (max 0 (- hscroll (/ (- x (car origin)) column)))))))))))
 
 (use-package image-mode
   :ensure nil
