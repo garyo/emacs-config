@@ -124,7 +124,9 @@ one.  From \\[project-switch-project] this acts on the chosen project."
   (cl-defmethod claude-code--term-interactive-mode ((_backend (eql ghostel)))
     (ghostel-readonly-exit))
 
-  (advice-add 'ghostel-semi-char-mode :after #'gco-claude-ghostel-restore-keys))
+  (advice-add 'ghostel-semi-char-mode :after #'gco-claude-ghostel-restore-keys)
+  (advice-add 'ghostel--desired-size :filter-return #'gco-claude-ghostel-hold-width)
+  (add-hook 'claude-code-start-hook #'gco-claude-ghostel-follow-selection))
 
 (defun gco-claude-ghostel-restore-keys (&rest _)
   "Reinstall claude-code's keys after ghostel returns to semi-char mode.
@@ -134,6 +136,36 @@ mode, so this happens in normal use."
   (when (and (eq (current-local-map) ghostel-semi-char-mode-map)
              (claude-code--buffer-p (current-buffer)))
     (claude-code--term-setup-keymap 'ghostel)))
+
+;;; Claude redraws when its terminal's width changes, and what it drew
+;;; before stays in the scrollback wrapped at the old width, so a side
+;;; window or split narrowing a Claude window leaves stale copies.  Hold
+;;; the width until you select the Claude window: one narrowed only
+;;; while you work elsewhere never resizes, and shows its lines
+;;; truncated meanwhile.
+
+(defvar ghostel--term-cols)
+(declare-function ghostel--adjust-size "ghostel")
+
+(defun gco-claude-ghostel-hold-width (size)
+  "Keep the current buffer's terminal width unless it's in the selected window.
+SIZE is (COLS . ROWS) from `ghostel--desired-size'; this applies only to
+Claude sessions that already have a size."
+  (if (and size ghostel--term-cols
+           (claude-code--buffer-p (current-buffer))
+           (not (eq (window-buffer) (current-buffer))))
+      (cons ghostel--term-cols (cdr size))
+    size))
+
+(defun gco-claude-ghostel-apply-width (window)
+  "Fit WINDOW's terminal to it when WINDOW is selected."
+  (when (eq window (selected-window))
+    (ghostel--adjust-size window)))
+
+(defun gco-claude-ghostel-follow-selection ()
+  "Fit the current Claude terminal to its window whenever that's selected."
+  (add-hook 'window-selection-change-functions
+            #'gco-claude-ghostel-apply-width nil t))
 
 (provide 'init-claude-code)
 ;;; init-claude-code.el ends here
