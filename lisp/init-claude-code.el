@@ -38,7 +38,14 @@ an editor open in this Emacs."
   (claude-code-mode 1)
   ;; Session states in the mode line, and a session list on C-c C l.
   (require 'claude-code-status)
-  (setopt claude-code-status-remember-sessions t
+  ;; The session list gets a frame of its own: a side window would
+  ;; narrow the Claude window, which redraws and leaves stale copies in
+  ;; the scrollback.
+  (setopt claude-code-status-display-action
+          '((display-buffer-reuse-window display-buffer-pop-up-frame)
+            (reusable-frames . visible)
+            (pop-up-frame-parameters (width . 44) (height . 50)))
+          claude-code-status-remember-sessions t
           claude-code-status-sessions-file
           (no-littering-expand-var-file-name "claude-code-status-sessions.eld"))
   (claude-code-status-mode 1)

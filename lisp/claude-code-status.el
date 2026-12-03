@@ -114,7 +114,14 @@ running ones.  \\<claude-code-status-list-mode-map>\\[claude-code-status-cycle-s
 
 (defcustom claude-code-status-display-action
   '(display-buffer-in-side-window (side . right) (window-width . 40))
-  "Display action `claude-code-status-list' uses for the session list."
+  "Display action `claude-code-status-list' uses for the session list.
+A side window narrows the windows beside it, and a Claude session
+redraws when its terminal's width changes, sometimes leaving stale text
+in the scrollback; to avoid that, show the list in a frame of its own:
+
+  \\='((display-buffer-reuse-window display-buffer-pop-up-frame)
+    (reusable-frames . visible)
+    (pop-up-frame-parameters (width . 44) (height . 50)))"
   :type 'sexp)
 
 (defcustom claude-code-status-settings-file "~/.claude/settings.json"
@@ -674,8 +681,21 @@ That's a session buffer, or a remembered session's plist."
     (with-current-buffer buffer
       (unless (derived-mode-p 'claude-code-status-list-mode)
         (claude-code-status-list-mode)))
-    (select-window (display-buffer buffer claude-code-status-display-action))
+    (let ((window (display-buffer buffer claude-code-status-display-action)))
+      (select-frame-set-input-focus (window-frame window))
+      (select-window window))
     (claude-code-status--render)))
+
+(defun claude-code-status--leave-list-frame ()
+  "Select another frame if the session list has a frame to itself.
+Sessions then open there, not in the list's frame."
+  (when (and (derived-mode-p 'claude-code-status-list-mode) (one-window-p t))
+    (when-let* ((frame (seq-find (lambda (frame)
+                                   (and (not (eq frame (selected-frame)))
+                                        (frame-visible-p frame)
+                                        (not (frame-parent frame))))
+                                 (frame-list-z-order))))
+      (select-frame-set-input-focus frame))))
 
 (defun claude-code-status-visit (&optional event)
   "Switch to the session at point, or at mouse EVENT.
@@ -683,6 +703,7 @@ For a remembered session, start one that resumes its conversation."
   (interactive (list last-nonmenu-event))
   (let ((session (claude-code-status--session-at-point
                   (and (mouse-event-p event) event))))
+    (claude-code-status--leave-list-frame)
     (cond ((bufferp session) (when (buffer-live-p session) (pop-to-buffer session)))
           (session (claude-code-status--resume session)))))
 
@@ -718,6 +739,7 @@ point in the session list."
     (when (and (eq (buffer-local-value 'claude-code-status--state buffer) 'working)
                (not (y-or-n-p "Claude is working; restart it anyway? ")))
       (user-error "Not restarted"))
+    (claude-code-status--leave-list-frame)
     (claude-code-status--kill-session buffer)
     ;; Show the new session where the old one was, so it starts at that
     ;; window's size.
