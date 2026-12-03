@@ -42,7 +42,8 @@ an editor open in this Emacs."
           claude-code-status-sessions-file
           (no-littering-expand-var-file-name "claude-code-status-sessions.eld"))
   (claude-code-status-mode 1)
-  (keymap-set claude-code-command-map "l" #'claude-code-status-list))
+  (keymap-set claude-code-command-map "l" #'claude-code-status-list)
+  (keymap-set claude-code-command-map "g" #'claude-code-status-restart))
 
 (declare-function claude-code--directory "claude-code")
 (declare-function claude-code--find-claude-buffers-for-directory "claude-code")

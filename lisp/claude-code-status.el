@@ -30,8 +30,10 @@
 ;;      that Emacs didn't start.
 ;;
 ;; M-x claude-code-status-list shows the sessions, most urgent first:
-;; RET visits one, k kills it, r renames it, n and p move between them,
-;; and s sorts them by status, time or name instead.
+;; RET visits one, k kills it, R restarts it on the same conversation,
+;; r renames it, n and p move between them, and s sorts them by status,
+;; time or name instead.  Restarting reprints the conversation, which
+;; clears out text a terminal resize left behind in the scrollback.
 ;; The mode line summarizes sessions that need you; click it to open the
 ;; list.
 ;;
@@ -50,6 +52,7 @@
 (defvar claude-code-status-mode)
 (defvar ghostel-program-status)
 (defvar ghostel-program-status-functions)
+(declare-function claude-code--get-or-prompt-for-buffer "claude-code")
 (declare-function claude-code--kill-buffer "claude-code")
 (declare-function claude-code--start "claude-code")
 
@@ -564,6 +567,7 @@ claude-code.el names session buffers *claude:DIRECTORY:INSTANCE*."
   "RET" #'claude-code-status-visit
   "<mouse-2>" #'claude-code-status-visit
   "k" #'claude-code-status-kill
+  "R" #'claude-code-status-restart
   "r" #'claude-code-status-rename
   "s" #'claude-code-status-cycle-sort
   "n" #'claude-code-status-next
@@ -682,6 +686,47 @@ For a remembered session, start one that resumes its conversation."
     (cond ((bufferp session) (when (buffer-live-p session) (pop-to-buffer session)))
           (session (claude-code-status--resume session)))))
 
+(defun claude-code-status--kill-session (buffer)
+  "Stop session BUFFER's Claude and kill the buffer."
+  (if (fboundp 'claude-code--kill-buffer)
+      (claude-code--kill-buffer buffer)
+    (kill-buffer buffer)))
+
+(defun claude-code-status--restart-target ()
+  "Return the session buffer `claude-code-status-restart' should act on."
+  (cond ((claude-code-status--parse-name (current-buffer)) (current-buffer))
+        ((derived-mode-p 'claude-code-status-list-mode)
+         (let ((session (claude-code-status--session-at-point)))
+           (if (bufferp session) session
+             (user-error (if session "That session isn't running; RET resumes it"
+                           "No session here")))))
+        ((and (fboundp 'claude-code--get-or-prompt-for-buffer)
+              (claude-code--get-or-prompt-for-buffer)))
+        (t (user-error "No Claude session to restart"))))
+
+;;;###autoload
+(defun claude-code-status-restart (buffer)
+  "Restart session BUFFER's Claude, resuming the same conversation.
+The new session reprints the conversation at the window's current
+width, which clears out text a terminal resize left behind in the
+scrollback.  Interactively, restart the current session, or the one at
+point in the session list."
+  (interactive (list (claude-code-status--restart-target)))
+  (let ((record (or (claude-code-status--record buffer)
+                    (user-error "Claude hasn't reported this session's id yet")))
+        (window (get-buffer-window buffer)))
+    (when (and (eq (buffer-local-value 'claude-code-status--state buffer) 'working)
+               (not (y-or-n-p "Claude is working; restart it anyway? ")))
+      (user-error "Not restarted"))
+    (claude-code-status--kill-session buffer)
+    ;; Show the new session where the old one was, so it starts at that
+    ;; window's size.
+    (let ((display-buffer-overriding-action
+           (if (window-live-p window)
+               (list (lambda (new _alist) (set-window-buffer window new) window))
+             display-buffer-overriding-action)))
+      (claude-code-status--resume record))))
+
 (defun claude-code-status-kill ()
   "Kill the session at point after confirming, or forget a remembered one."
   (interactive)
@@ -689,9 +734,7 @@ For a remembered session, start one that resumes its conversation."
     (cond ((bufferp session)
            (when (y-or-n-p (format "Kill Claude session %s? "
                                    (claude-code-status--label session)))
-             (if (fboundp 'claude-code--kill-buffer)
-                 (claude-code--kill-buffer session)
-               (kill-buffer session))
+             (claude-code-status--kill-session session)
              (claude-code-status--refresh)))
           (session
            (when (y-or-n-p (format "Forget session %s? (Claude keeps its history) "
