@@ -101,8 +101,12 @@
       (when font-info
 	(message "Using font %s, at %.2f dpi" font-info (my-dpi))
 	(use-font (car font-info) (cdr font-info) frame)
-        (set-frame-width frame 100)
-        (set-frame-height frame 48)
+        ;; Keep a size `display-buffer' asked for, which it passes in
+        ;; `pop-up-frame-alist' while the frame is made.
+        (let ((width (alist-get 'width pop-up-frame-alist))
+              (height (alist-get 'height pop-up-frame-alist)))
+          (set-frame-width frame (if (natnump width) width 100))
+          (set-frame-height frame (if (natnump height) height 48)))
 	))))
 
 ;; run on existing frames (non-daemon startup)
