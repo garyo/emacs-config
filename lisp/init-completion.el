@@ -115,7 +115,8 @@
          ("M-g i" . consult-imenu)
          ("M-g I" . consult-imenu-multi)
          ;; M-s bindings (search-map)
-         ("M-s f" . consult-find)
+         ("M-s d" . consult-fd)                    ;; also in dired, which takes M-s f
+         ("M-s f" . consult-fd)
          ("M-s F" . consult-locate)
          ("M-s g" . consult-grep)
          ("M-s G" . consult-git-grep)
