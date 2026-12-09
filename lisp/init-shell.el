@@ -2,6 +2,7 @@
 ;;; Commentary:
 ;;; Code:
 
+(require 'cl-lib)
 (require 'shell)
 
 ;; use zsh or bash.  Do this early on before loading any git stuff,
@@ -157,6 +158,33 @@ Magit; anything else gets ghostel's usual link handling."
                  (magit-rev-verify word))
             (magit-show-commit word)
           (ghostel-open-link-at-click event))))))
+
+;; Links to files Emacs can't usefully show, such as 3D models and
+;; sliced print jobs, open in the system's default application.
+(declare-function open-with-system-browser "init-system-open")
+
+(defcustom gco-ghostel-system-open-extensions
+  '("3mf" "stl" "step" "stp" "obj" "f3d")
+  "Extensions of files that ghostel links open in their default application."
+  :type '(repeat string)
+  :group 'ghostel)
+
+(defun gco-ghostel-open-link (orig url)
+  "Call ORIG on URL, opening files with a system-open extension externally.
+See `gco-ghostel-system-open-extensions'."
+  (let ((find-file (symbol-function 'find-file-other-window)))
+    (cl-letf (((symbol-function 'find-file-other-window)
+               (lambda (file &rest args)
+                 (if (and (member-ignore-case (file-name-extension file)
+                                              gco-ghostel-system-open-extensions)
+                          (not (file-remote-p file))
+                          (file-exists-p file))
+                     (open-with-system-browser (expand-file-name file))
+                   (apply find-file file args)))))
+      (funcall orig url))))
+
+(with-eval-after-load 'ghostel-links
+  (advice-add 'ghostel--open-link :around #'gco-ghostel-open-link))
 
 ;; Trackpad scrolling inside a mouse-tracking TUI (Claude Code, htop, less)
 ;; is far too fast: macOS emits a burst of wheel events per gesture and
