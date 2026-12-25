@@ -70,7 +70,9 @@ list items stay inside their list and link text inside its link.")
     (let ((coding-system-for-read 'utf-8)
           (coding-system-for-write 'utf-8))
       (unless (eq 0 (call-process-region (point-min) (point-max)
-                                         "pandoc" t '(t nil) nil "-t" "html"))
+                                         "pandoc" t '(t nil) nil
+                                         "-f" "gfm+yaml_metadata_block"
+                                         "-t" "html"))
         (error "pandoc could not render the Markdown")))
     (buffer-string)))
 
