@@ -50,10 +50,16 @@ an editor open in this Emacs."
           (no-littering-expand-var-file-name "claude-code-status-sessions.eld"))
   (claude-code-status-mode 1)
   (keymap-set claude-code-command-map "l" #'claude-code-status-list)
-  (keymap-set claude-code-command-map "g" #'claude-code-status-restart)
-  ;; Items pinned in Claude, in a frame of their own on C-c C P.  The
-  ;; "pins" mod in ~/.claude/skills keeps the lists.
-  (require 'claude-code-pins)
+  (keymap-set claude-code-command-map "g" #'claude-code-status-restart))
+
+;; Items pinned in Claude, in a frame of their own on C-c C P.  This is
+;; part of the "pins" mod: https://github.com/garyo/claude-code-pins
+(use-package claude-code-pins
+  :ensure nil
+  :if (file-directory-p "~/.claude/skills/pins/emacs")
+  :load-path "~/.claude/skills/pins/emacs"
+  :after claude-code
+  :config
   (add-hook 'claude-code-process-environment-functions
             #'claude-code-pins-environment)
   (keymap-set claude-code-command-map "P" #'claude-code-pins-toggle))
